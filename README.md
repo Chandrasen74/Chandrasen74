@@ -26,6 +26,12 @@ I vibe-code with [OpenCode](https://opencode.ai), ship small ideas as demos, the
 | <img src="https://raw.githubusercontent.com/Chandrasen74/Mario/main/favicon.svg" alt="" width="20" height="20" style="vertical-align: middle;" /> [Mario](https://github.com/Chandrasen74/Mario) | A fun, browser-based Mario-inspired web experiment. | JavaScript, HTML, CSS | [Repo](https://github.com/Chandrasen74/Mario) · [Demo](https://chandrasen74.github.io/Mario/) |
 | <img src="https://raw.githubusercontent.com/Chandrasen74/Casio-W-93/main/favicon.svg" alt="" width="20" height="20" style="vertical-align: middle;" /> [Casio-W-93](https://github.com/Chandrasen74/Casio-W-93) | A web UI recreation inspired by the classic Casio W-93 digital watch. | HTML, CSS, JavaScript | [Repo](https://github.com/Chandrasen74/Casio-W-93) · [Demo](https://chandrasen74.github.io/Casio-W-93/) |
 
+## Live demos
+
+| [clockinaclock](https://github.com/Chandrasen74/clockinaclock) | [Minecraft-in-html](https://github.com/Chandrasen74/Minecraft-in-html) | [Mario](https://github.com/Chandrasen74/Mario) | [Casio-W-93](https://github.com/Chandrasen74/Casio-W-93) |
+| --- | --- | --- | --- |
+| <a href="https://chandrasen74.github.io/clockinaclock/"><img src="https://raw.githubusercontent.com/Chandrasen74/clockinaclock/main/demo.gif" width="200" alt="clockinaclock live demo" /></a> | <a href="https://chandrasen74.github.io/Minecraft-in-html/"><img src="https://raw.githubusercontent.com/Chandrasen74/Minecraft-in-html/main/demo.gif" width="200" alt="Minecraft-in-html live demo" /></a> | <a href="https://chandrasen74.github.io/Mario/"><img src="https://raw.githubusercontent.com/Chandrasen74/Mario/main/demo.gif" width="200" alt="Mario live demo" /></a> | <a href="https://chandrasen74.github.io/Casio-W-93/"><img src="https://raw.githubusercontent.com/Chandrasen74/Casio-W-93/main/demo.gif" width="200" alt="Casio-W-93 live demo" /></a> |
+
 ## What I like building
 - Playful front-end experiments and interactive mini experiences
 - UI recreations, visual effects, and creative coding sketches
