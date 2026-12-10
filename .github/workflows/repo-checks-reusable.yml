@@ -1,0 +1,216 @@
+name: Repo checks reusable
+
+on:
+  workflow_call:
+    inputs:
+      check_html_refs:
+        description: Check local src and href references in HTML files
+        required: false
+        type: boolean
+        default: true
+      require_root_index:
+        description: Require a root index.html file
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PUSH_BASE_SHA: ${{ github.event.before }}
+      CHECK_HTML_REFS: ${{ inputs.check_html_refs == true }}
+      REQUIRE_ROOT_INDEX: ${{ inputs.require_root_index == true }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check changed lines for whitespace errors
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_sha="${PR_BASE_SHA:-${PUSH_BASE_SHA:-}}"
+          if [[ -n "$base_sha" && "$base_sha" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+            git diff --check "$base_sha" "$GITHUB_SHA"
+          else
+            git diff-tree --check --root --no-commit-id -r "$GITHUB_SHA"
+          fi
+
+      - name: Check local README and HTML references
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import html as html_lib
+          import os
+          import re
+          import sys
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import unquote
+
+          REPO = Path.cwd()
+          IGNORE_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+          TEMPLATE_MARKERS = ("{{", "${", "<%", "{%", "#{", "<#", "[[", "]]")
+          FENCE_RE = re.compile(r"^\s*(```|~~~)")
+          MD_LINK_RE = re.compile(
+              r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+['\"][^'\"]*['\"])?\s*\)"
+          )
+          MD_DEFINITION_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
+
+          def strip_code(text):
+              output = []
+              in_fence = False
+              fence_marker = ""
+              for line in text.splitlines():
+                  marker_match = FENCE_RE.match(line)
+                  if marker_match:
+                      marker = marker_match.group(1)
+                      if not in_fence:
+                          in_fence = True
+                          fence_marker = marker[0]
+                      elif marker[0] == fence_marker:
+                          in_fence = False
+                          fence_marker = ""
+                      output.append("")
+                      continue
+                  output.append("" if in_fence else line)
+              result = "\n".join(output)
+              return re.sub(r"(`+)(.*?)\1", "", result, flags=re.DOTALL)
+
+          def normalize_target(raw):
+              target = html_lib.unescape(raw.strip())
+              if target.startswith("<") and target.endswith(">"):
+                  target = target[1:-1].strip()
+              if not target or target.startswith("#"):
+                  return None
+              if target.startswith("//") or target.startswith("/"):
+                  return None
+              if IGNORE_SCHEME.match(target):
+                  return None
+              if any(marker in target for marker in TEMPLATE_MARKERS):
+                  return None
+              if any(character.isspace() for character in target):
+                  return None
+              target = target.split("#", 1)[0].split("?", 1)[0]
+              target = unquote(target)
+              if not target or target.startswith("/") or "\x00" in target:
+                  return None
+              return target
+
+          def exists_case_sensitive(path):
+              try:
+                  relative = path.relative_to(REPO)
+              except ValueError:
+                  return False
+              current = REPO
+              for part in relative.parts:
+                  try:
+                      entries = {entry.name: entry for entry in os.scandir(current)}
+                  except OSError:
+                      return False
+                  if part not in entries:
+                      return False
+                  current = Path(entries[part].path)
+              return current.exists()
+
+          def resolve_local(base, target):
+              candidate = (base / target.replace("\\", "/")).resolve()
+              try:
+                  candidate.relative_to(REPO)
+              except ValueError:
+                  return None
+              return candidate
+
+          class ReferenceParser(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.references = []
+
+              def handle_starttag(self, tag, attrs):
+                  for key, value in attrs:
+                      if key.lower() in {"src", "href"} and value:
+                          self.references.append(value)
+
+          errors = []
+
+          def check_targets(source, base, targets):
+              for raw in targets:
+                  target = normalize_target(raw)
+                  if not target:
+                      continue
+                  candidate = resolve_local(base, target)
+                  if candidate is None:
+                      continue
+                  if exists_case_sensitive(candidate):
+                      continue
+                  if target.rsplit("/", 1)[-1].lower() == "index.html" and exists_case_sensitive(REPO / "index.html"):
+                      continue
+                  errors.append(f"{source}: missing local reference '{raw}'")
+
+          readme = REPO / "README.md"
+          if readme.is_file():
+              readme_text = strip_code(readme.read_text(encoding="utf-8", errors="replace"))
+              markdown_targets = [match.group(1) for match in MD_LINK_RE.finditer(readme_text)]
+              markdown_targets.extend(match.group(1) for match in MD_DEFINITION_RE.finditer(readme_text))
+              readme_parser = ReferenceParser()
+              readme_parser.feed(readme_text)
+              markdown_targets.extend(readme_parser.references)
+              check_targets("README.md", REPO, markdown_targets)
+
+          if os.environ.get("CHECK_HTML_REFS", "").lower() == "true":
+              for html_file in sorted(REPO.rglob("*.html")):
+                  relative = html_file.relative_to(REPO)
+                  if any(part in {".git", "node_modules", "vendor", "dist", "build", "coverage"} for part in relative.parts):
+                      continue
+                  parser = ReferenceParser()
+                  try:
+                      parser.feed(html_file.read_text(encoding="utf-8", errors="replace"))
+                  except Exception as error:
+                      errors.append(f"{relative}: unable to parse HTML ({error})")
+                      continue
+                  check_targets(str(relative), html_file.parent, parser.references)
+
+          if os.environ.get("REQUIRE_ROOT_INDEX", "").lower() == "true" and not (REPO / "index.html").is_file():
+              errors.append("Repository is configured for Pages but root index.html is missing")
+
+          if errors:
+              print("Local reference check failed:")
+              print("\n".join(f"- {error}" for error in errors))
+              sys.exit(1)
+          print("Local README and HTML references look valid.")
+          PY
+
+      - name: Check JavaScript syntax for simple static repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f package.json ]] || git ls-files | grep -Eq '\.(jsx|tsx|ts|vue|svelte)$'; then
+            echo "Skipping JavaScript syntax check for a framework or package-managed repository."
+            exit 0
+          fi
+
+          checked=0
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              *.min.js|node_modules/*|vendor/*|dist/*|build/*|coverage/*)
+                continue
+                ;;
+            esac
+            node --check "$file"
+            checked=$((checked + 1))
+          done < <(git ls-files -z -- '*.js')
+          echo "Checked JavaScript syntax in $checked file(s)."
