@@ -83,7 +83,7 @@ I vibe-code with [OpenCode](https://opencode.ai), ship small ideas as demos, the
 ## OpenCode Wrapped
 
 <p align="center">
-  <img src="assets/opencode-wrapped.jpg" alt="OpenCode Wrapped 2026" width="100%" />
+  <img src="assets/opencode-wrapped.png" alt="OpenCode Wrapped 2026" width="100%" />
 </p>
 
 ## More to explore
